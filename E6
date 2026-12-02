@@ -1,0 +1,777 @@
+
+# EXPERIMENT NO. 6
+# COMPARISON OF LENET AND ALEXNET ON CIFAR-10 DATASET
+
+
+# --------------------------------------------------
+# 1. IMPORTING REQUIRED LIBRARIES
+# --------------------------------------------------
+
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import tensorflow as tf
+from tensorflow import keras
+
+from tensorflow.keras import layers, models
+from tensorflow.keras.models import Sequential
+from tensorflow.keras.layers import (
+    Conv2D,
+    AveragePooling2D,
+    MaxPooling2D,
+    Flatten,
+    Dense,
+    Dropout
+)
+
+from tensorflow.keras.optimizers import SGD, Adam
+
+from sklearn.metrics import (
+    confusion_matrix,
+    ConfusionMatrixDisplay,
+    classification_report,
+    accuracy_score
+)
+
+import warnings
+warnings.filterwarnings("ignore")
+
+
+# --------------------------------------------------
+# 2. LOADING CIFAR-10 DATASET
+# --------------------------------------------------
+
+(x_train, y_train), (x_test, y_test) = keras.datasets.cifar10.load_data()
+
+print("Number of Training Samples:")
+print("Number of X Training samples are:", x_train.shape[0])
+print("Number of Y Training samples are:", y_train.shape[0])
+
+print("=====================================================")
+
+print("Number of Test Samples:")
+print("Number of X test samples are:", x_test.shape[0])
+print("Number of Y test samples are:", y_test.shape[0])
+
+print("Size of Images:", x_train.shape[1], "x", x_train.shape[2])
+
+print("Number of color channels in training dataset:", x_train.shape[3])
+print("Number of color channels in test dataset:", x_test.shape[3])
+
+
+# --------------------------------------------------
+# 3. DEFINING CLASS NAMES
+# --------------------------------------------------
+
+classes_name = [
+    'Airplane',
+    'Automobile',
+    'Bird',
+    'Cat',
+    'Deer',
+    'Dog',
+    'Frog',
+    'Horse',
+    'Ship',
+    'Truck'
+]
+
+
+# --------------------------------------------------
+# 4. RESHAPING TARGET LABELS
+# --------------------------------------------------
+
+y_train = y_train.reshape(-1)
+y_test = y_test.reshape(-1)
+
+
+# --------------------------------------------------
+# 5. DISPLAYING SAMPLE IMAGE
+# --------------------------------------------------
+
+def plot_samples(X, y, index):
+
+    plt.figure(figsize=(5, 5))
+
+    plt.imshow(X[index])
+
+    plt.xlabel(classes_name[y[index]])
+
+    plt.title("Sample Image")
+
+    plt.show()
+
+
+plot_samples(x_train, y_train, 12)
+
+
+# --------------------------------------------------
+# 6. DISPLAYING MULTIPLE RANDOM IMAGES
+# --------------------------------------------------
+
+W_grid = 5
+L_grid = 10
+
+fig, axes = plt.subplots(
+    L_grid,
+    W_grid,
+    figsize=(15, 20)
+)
+
+axes = axes.ravel()
+
+n_train = len(x_train)
+
+for i in np.arange(0, W_grid * L_grid):
+
+    index = np.random.randint(0, n_train)
+
+    axes[i].imshow(x_train[index])
+
+    label_index = int(y_train[index])
+
+    axes[i].set_title(
+        classes_name[label_index],
+        fontsize=8
+    )
+
+    axes[i].axis('off')
+
+plt.subplots_adjust(hspace=0.4)
+
+plt.show()
+
+
+# --------------------------------------------------
+# 7. NORMALIZATION OF DATASET
+# --------------------------------------------------
+
+x_train = x_train.astype('float32') / 255.0
+
+x_test = x_test.astype('float32') / 255.0
+
+print("Training Dataset Shape:", x_train.shape)
+
+print("Testing Dataset Shape:", x_test.shape)
+
+
+# --------------------------------------------------
+# 8. DISPLAYING CLASS DISTRIBUTION
+# --------------------------------------------------
+
+classes, counts = np.unique(
+    y_train,
+    return_counts=True
+)
+
+plt.figure(figsize=(8, 6))
+
+plt.bar(classes_name, counts)
+
+plt.title("Class Distribution in Training Set")
+
+plt.xlabel("Classes")
+
+plt.ylabel("Number of Images")
+
+plt.xticks(rotation=45)
+
+plt.tight_layout()
+
+plt.show()
+
+
+classes, counts = np.unique(
+    y_test,
+    return_counts=True
+)
+
+plt.figure(figsize=(8, 6))
+
+plt.bar(classes_name, counts)
+
+plt.title("Class Distribution in Testing Set")
+
+plt.xlabel("Classes")
+
+plt.ylabel("Number of Images")
+
+plt.xticks(rotation=45)
+
+plt.tight_layout()
+
+plt.show()
+
+
+# ==================================================
+# 9. LENET MODEL
+# ==================================================
+
+
+# Defining LeNet Architecture
+
+lenet = keras.models.Sequential([
+
+    # First Convolution Layer
+    keras.layers.Conv2D(
+        6,
+        kernel_size=5,
+        strides=1,
+        activation='relu',
+        input_shape=(32, 32, 3),
+        padding='same'
+    ),
+
+    # First Average Pooling Layer
+    keras.layers.AveragePooling2D(),
+
+    # Second Convolution Layer
+    keras.layers.Conv2D(
+        16,
+        kernel_size=5,
+        strides=1,
+        activation='relu',
+        padding='valid'
+    ),
+
+    # Second Average Pooling Layer
+    keras.layers.AveragePooling2D(),
+
+    # Third Convolution Layer
+    keras.layers.Conv2D(
+        120,
+        kernel_size=5,
+        strides=1,
+        activation='relu',
+        padding='valid'
+    ),
+
+    # Flatten Layer
+    keras.layers.Flatten(),
+
+    # Fully Connected Layer
+    keras.layers.Dense(
+        84,
+        activation='relu'
+    ),
+
+    # Output Layer
+    keras.layers.Dense(
+        10,
+        activation='softmax'
+    )
+
+])
+
+
+# --------------------------------------------------
+# 10. LENET MODEL SUMMARY
+# --------------------------------------------------
+
+lenet.summary()
+
+
+# --------------------------------------------------
+# 11. COMPILING LENET MODEL
+# --------------------------------------------------
+
+lenet.compile(
+    optimizer='adam',
+    loss='sparse_categorical_crossentropy',
+    metrics=['accuracy']
+)
+
+
+# --------------------------------------------------
+# 12. TRAINING LENET MODEL
+# --------------------------------------------------
+
+hist = lenet.fit(
+    x_train,
+    y_train,
+    epochs=100,
+    validation_data=(x_test, y_test),
+    verbose=1
+)
+
+
+# --------------------------------------------------
+# 13. PLOTTING LENET ACCURACY
+# --------------------------------------------------
+
+plt.figure(figsize=(8, 5))
+
+plt.plot(hist.history['accuracy'])
+
+plt.plot(hist.history['val_accuracy'])
+
+plt.title("Accuracy by LeNet on CIFAR-10 Data")
+
+plt.ylabel("Accuracy")
+
+plt.xlabel("Epochs")
+
+plt.legend(
+    ['Train', 'Validation'],
+    loc='upper left'
+)
+
+plt.show()
+
+
+# --------------------------------------------------
+# 14. PLOTTING LENET LOSS
+# --------------------------------------------------
+
+plt.figure(figsize=(8, 5))
+
+plt.plot(hist.history['loss'])
+
+plt.plot(hist.history['val_loss'])
+
+plt.title("Loss by LeNet on CIFAR-10 Data")
+
+plt.ylabel("Loss")
+
+plt.xlabel("Epochs")
+
+plt.legend(['Train', 'Validation'])
+
+plt.show()
+
+
+# --------------------------------------------------
+# 15. LENET MODEL PREDICTION
+# --------------------------------------------------
+
+y_predictions = lenet.predict(x_test)
+
+y_predictions = np.argmax(
+    y_predictions,
+    axis=1
+)
+
+
+# --------------------------------------------------
+# 16. LENET CONFUSION MATRIX
+# --------------------------------------------------
+
+cm_lenet = confusion_matrix(
+    y_test,
+    y_predictions
+)
+
+plt.figure(figsize=(8, 7))
+
+disp = ConfusionMatrixDisplay(
+    confusion_matrix=cm_lenet,
+    display_labels=classes_name
+)
+
+disp.plot(
+    cmap='Blues',
+    xticks_rotation=45
+)
+
+plt.title("Confusion Matrix - LeNet")
+
+plt.show()
+
+
+# --------------------------------------------------
+# 17. LENET TEST ACCURACY
+# --------------------------------------------------
+
+lenet_accuracy = accuracy_score(
+    y_test,
+    y_predictions
+)
+
+print("Test Accuracy by LeNet:", lenet_accuracy)
+
+print("\nClassification Report for LeNet:")
+
+print(
+    classification_report(
+        y_test,
+        y_predictions,
+        target_names=classes_name
+    )
+)
+
+
+# --------------------------------------------------
+# 18. DISPLAYING PREDICTED AND ACTUAL IMAGES
+# --------------------------------------------------
+
+L = 8
+W = 8
+
+fig, axes = plt.subplots(
+    L,
+    W,
+    figsize=(20, 20)
+)
+
+axes = axes.ravel()
+
+for i in np.arange(0, L * W):
+
+    axes[i].imshow(x_test[i])
+
+    axes[i].set_title(
+        "Predicted = {}\nActual = {}".format(
+            classes_name[y_predictions[i]],
+            classes_name[y_test[i]]
+        )
+    )
+
+    axes[i].axis('off')
+
+plt.subplots_adjust(wspace=1)
+
+plt.show()
+
+
+# ==================================================
+# 19. ALEXNET MODEL
+# ==================================================
+
+
+# Defining AlexNet Model
+
+AlexNet = Sequential()
+
+
+# First Convolution Layer
+
+AlexNet.add(
+    Conv2D(
+        filters=16,
+        kernel_size=(3, 3),
+        strides=(4, 4),
+        input_shape=(32, 32, 3),
+        activation='relu'
+    )
+)
+
+
+# First Max Pooling Layer
+
+AlexNet.add(
+    MaxPooling2D(
+        pool_size=(2, 2),
+        strides=(2, 2)
+    )
+)
+
+
+# Second Convolution Layer
+
+AlexNet.add(
+    Conv2D(
+        60,
+        (5, 5),
+        padding='same',
+        activation='relu'
+    )
+)
+
+
+# Second Max Pooling Layer
+
+AlexNet.add(
+    MaxPooling2D(
+        pool_size=(2, 2),
+        strides=(2, 2)
+    )
+)
+
+
+# Third Convolution Layer
+
+AlexNet.add(
+    Conv2D(
+        60,
+        (3, 3),
+        padding='same',
+        activation='relu'
+    )
+)
+
+
+# Fourth Convolution Layer
+
+AlexNet.add(
+    Conv2D(
+        30,
+        (3, 3),
+        padding='same',
+        activation='relu'
+    )
+)
+
+
+# Fifth Convolution Layer
+
+AlexNet.add(
+    Conv2D(
+        20,
+        (3, 3),
+        padding='same',
+        activation='relu'
+    )
+)
+
+
+# Third Max Pooling Layer
+
+AlexNet.add(
+    MaxPooling2D(
+        pool_size=(2, 2),
+        strides=(2, 2)
+    )
+)
+
+
+# Flatten Layer
+
+AlexNet.add(Flatten())
+
+
+# First Fully Connected Layer
+
+AlexNet.add(
+    Dense(
+        200,
+        activation='relu'
+    )
+)
+
+
+# First Dropout Layer
+
+AlexNet.add(Dropout(0.1))
+
+
+# Second Fully Connected Layer
+
+AlexNet.add(
+    Dense(
+        200,
+        activation='relu'
+    )
+)
+
+
+# Second Dropout Layer
+
+AlexNet.add(Dropout(0.1))
+
+
+# Output Layer
+
+AlexNet.add(
+    Dense(
+        10,
+        activation='softmax'
+    )
+)
+
+
+# --------------------------------------------------
+# 20. ALEXNET MODEL SUMMARY
+# --------------------------------------------------
+
+AlexNet.summary()
+
+
+# --------------------------------------------------
+# 21. COMPILING ALEXNET MODEL
+# --------------------------------------------------
+
+AlexNet.compile(
+    optimizer='SGD',
+    loss='sparse_categorical_crossentropy',
+    metrics=['accuracy']
+)
+
+
+# --------------------------------------------------
+# 22. TRAINING ALEXNET MODEL
+# --------------------------------------------------
+
+history1 = AlexNet.fit(
+    x_train,
+    y_train,
+    epochs=100,
+    validation_data=(x_test, y_test),
+    verbose=1
+)
+
+
+# --------------------------------------------------
+# 23. PLOTTING ALEXNET ACCURACY
+# --------------------------------------------------
+
+plt.figure(figsize=(8, 5))
+
+plt.plot(history1.history['accuracy'])
+
+plt.plot(history1.history['val_accuracy'])
+
+plt.title("Accuracy by AlexNet on CIFAR-10 Data")
+
+plt.ylabel("Accuracy")
+
+plt.xlabel("Epochs")
+
+plt.legend(
+    ['Train', 'Validation'],
+    loc='upper left'
+)
+
+plt.show()
+
+
+# --------------------------------------------------
+# 24. PLOTTING ALEXNET LOSS
+# --------------------------------------------------
+
+plt.figure(figsize=(8, 5))
+
+plt.plot(history1.history['loss'])
+
+plt.plot(history1.history['val_loss'])
+
+plt.title("Loss by AlexNet on CIFAR-10 Data")
+
+plt.ylabel("Loss")
+
+plt.xlabel("Epochs")
+
+plt.legend(
+    ['Train', 'Validation']
+)
+
+plt.show()
+
+
+# --------------------------------------------------
+# 25. ALEXNET MODEL PREDICTION
+# --------------------------------------------------
+
+y_predictions1 = AlexNet.predict(x_test)
+
+y_predictions1 = np.argmax(
+    y_predictions1,
+    axis=1
+)
+
+
+# --------------------------------------------------
+# 26. ALEXNET CONFUSION MATRIX
+# --------------------------------------------------
+
+cm_alexnet = confusion_matrix(
+    y_test,
+    y_predictions1
+)
+
+plt.figure(figsize=(8, 7))
+
+disp = ConfusionMatrixDisplay(
+    confusion_matrix=cm_alexnet,
+    display_labels=classes_name
+)
+
+disp.plot(
+    cmap='Blues',
+    xticks_rotation=45
+)
+
+plt.title("Confusion Matrix - AlexNet")
+
+plt.show()
+
+
+# --------------------------------------------------
+# 27. ALEXNET TEST ACCURACY
+# --------------------------------------------------
+
+alexnet_accuracy = accuracy_score(
+    y_test,
+    y_predictions1
+)
+
+print("Test Accuracy by AlexNet:", alexnet_accuracy)
+
+print("\nClassification Report for AlexNet:")
+
+print(
+    classification_report(
+        y_test,
+        y_predictions1,
+        target_names=classes_name
+    )
+)
+
+
+# ==================================================
+# 28. COMPARISON OF LENET AND ALEXNET
+# ==================================================
+
+print("\n==========================================")
+
+print("COMPARISON OF LENET AND ALEXNET")
+
+print("==========================================")
+
+print("LeNet Test Accuracy:", lenet_accuracy * 100, "%")
+
+print("AlexNet Test Accuracy:", alexnet_accuracy * 100, "%")
+
+
+if lenet_accuracy > alexnet_accuracy:
+
+    print("\nLeNet performs better on the test dataset.")
+
+elif alexnet_accuracy > lenet_accuracy:
+
+    print("\nAlexNet performs better on the test dataset.")
+
+else:
+
+    print("\nBoth models have equal test accuracy.")
+
+
+# --------------------------------------------------
+# 29. ACCURACY COMPARISON GRAPH
+# --------------------------------------------------
+
+model_names = ['LeNet', 'AlexNet']
+
+accuracies = [
+    lenet_accuracy * 100,
+    alexnet_accuracy * 100
+]
+
+plt.figure(figsize=(7, 5))
+
+plt.bar(
+    model_names,
+    accuracies
+)
+
+plt.title("LeNet vs AlexNet Accuracy Comparison")
+
+plt.xlabel("Models")
+
+plt.ylabel("Test Accuracy (%)")
+
+plt.show()
+
+
+# --------------------------------------------------
+# END OF EXPERIMENT
+# --------------------------------------------------
