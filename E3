@@ -1,0 +1,140 @@
+
+import numpy as np
+import matplotlib.pyplot as plt
+
+
+def sigmoid(x):
+    return 1 / (1 + np.exp(-x))
+
+
+def sigmoid_derivative(x):
+    return x * (1 - x)
+
+
+X = np.array([
+    [0, 0],
+    [0, 1],
+    [1, 0],
+    [1, 1]
+])
+
+
+Y = np.array([
+    [0],
+    [1],
+    [1],
+    [0]
+])
+
+
+np.random.seed(42)
+
+
+W1 = np.random.uniform(-1, 1, (2, 4))
+b1 = np.zeros((1, 4))
+
+
+W2 = np.random.uniform(-1, 1, (4, 1))
+b2 = np.zeros((1, 1))
+
+
+learning_rate = 0.5
+epochs = 10000
+
+
+errors = []
+
+
+for epoch in range(epochs):
+
+    # Forward propagation
+    z1 = np.dot(X, W1) + b1
+    a1 = sigmoid(z1)
+
+    z2 = np.dot(a1, W2) + b2
+    a2 = sigmoid(z2)
+
+    error = Y - a2
+    mse = np.mean(error ** 2)
+    errors.append(mse)
+
+    # Backpropagation
+    d_output = error * sigmoid_derivative(a2)
+
+    error_hidden = np.dot(d_output, W2.T)
+    d_hidden = error_hidden * sigmoid_derivative(a1)
+
+    W2 += np.dot(a1.T, d_output) * learning_rate
+    b2 += np.sum(d_output, axis=0, keepdims=True) * learning_rate
+
+    W1 += np.dot(X.T, d_hidden) * learning_rate
+    b1 += np.sum(d_hidden, axis=0, keepdims=True) * learning_rate
+
+    if epoch % 1000 == 0:
+        print("Epoch:", epoch, "MSE:", mse)
+
+
+# Final prediction
+z1 = np.dot(X, W1) + b1
+a1 = sigmoid(z1)
+
+z2 = np.dot(a1, W2) + b2
+output = sigmoid(z2)
+
+
+print("\nFinal Results")
+print("-" * 45)
+print("Input\tTarget\tPredicted\tClass")
+
+
+for i in range(len(X)):
+    predicted_class = int(output[i][0] >= 0.5)
+
+    print(
+        X[i],
+        "\t",
+        Y[i][0],
+        "\t",
+        round(output[i][0], 4),
+        "\t\t",
+        predicted_class
+    )
+
+
+# Error
+final_error = Y - output
+
+
+print("\nError (Ytarget - Ypredicted)")
+print("-" * 45)
+
+
+for i in range(len(Y)):
+    print(
+        "Target:", Y[i][0],
+        "Predicted:", round(output[i][0], 4),
+        "Error:", round(final_error[i][0], 4)
+    )
+
+
+print("\nFinal MSE:", round(np.mean(final_error ** 2), 6))
+
+
+# Accuracy
+predicted_classes = (output >= 0.5).astype(int)
+
+accuracy = np.mean(predicted_classes == Y) * 100
+
+print("\nAccuracy:", round(accuracy, 2), "%")
+
+
+# Error graph
+plt.figure(figsize=(8, 5))
+plt.plot(errors)
+
+plt.xlabel("Epoch")
+plt.ylabel("Mean Squared Error")
+plt.title("Backpropagation Training Error")
+
+plt.grid(True)
+plt.show()
