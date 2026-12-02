@@ -1,0 +1,561 @@
+
+# ================================================================
+# EXPERIMENT NO. 7
+# RNN FOR HUMAN ACTIVITY RECOGNITION
+# ================================================================
+
+import os
+import zipfile
+import urllib.request
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+import tensorflow as tf
+
+from sklearn.preprocessing import StandardScaler
+from sklearn.metrics import confusion_matrix, classification_report
+
+from tensorflow.keras.models import Sequential
+from tensorflow.keras.layers import SimpleRNN, Dense, Dropout, Input
+from tensorflow.keras.utils import to_categorical
+
+# ================================================================
+# 1. INITIALIZATION
+# ================================================================
+
+np.random.seed(42)
+tf.random.set_seed(42)
+
+print("TensorFlow Version:", tf.__version__)
+
+# ================================================================
+# 2. DOWNLOAD UCI HAR DATASET
+# ================================================================
+
+DATA_DIR = os.path.join(os.getcwd(), "HAR_DATA")
+ZIP_FILE = os.path.join(os.getcwd(), "UCI_HAR_Dataset.zip")
+
+URL = (
+    "https://archive.ics.uci.edu/ml/"
+    "machine-learning-databases/00240/"
+    "UCI%20HAR%20Dataset.zip"
+)
+
+os.makedirs(DATA_DIR, exist_ok=True)
+
+print("\nDownloading Human Activity Recognition Dataset...")
+
+if not os.path.exists(ZIP_FILE):
+    print("Please wait. Dataset is approximately 60 MB.")
+    urllib.request.urlretrieve(URL, ZIP_FILE)
+    print("Download completed.")
+else:
+    print("Dataset ZIP file already exists.")
+
+# ================================================================
+# 3. EXTRACT DATASET
+# ================================================================
+
+print("\nExtracting dataset...")
+
+with zipfile.ZipFile(ZIP_FILE, "r") as zip_ref:
+    zip_ref.extractall(DATA_DIR)
+
+print("Extraction completed.")
+
+# ================================================================
+# 4. FIND DATASET DIRECTORY
+# ================================================================
+
+dataset_root = None
+
+for root, dirs, files in os.walk(DATA_DIR):
+
+    if (
+        "activity_labels.txt" in files
+        and "features.txt" in files
+        and "README.txt" in files
+    ):
+        dataset_root = root
+        break
+
+if dataset_root is None:
+    raise FileNotFoundError(
+        "UCI HAR Dataset folder could not be located."
+    )
+
+print("\nDataset found at:")
+print(dataset_root)
+
+# ================================================================
+# 5. DEFINE TRAINING AND TESTING PATHS
+# ================================================================
+
+train_dir = os.path.join(dataset_root, "train")
+test_dir = os.path.join(dataset_root, "test")
+
+train_signal_dir = os.path.join(
+    train_dir, "Inertial Signals"
+)
+
+test_signal_dir = os.path.join(
+    test_dir, "Inertial Signals"
+)
+
+print("\nChecking dataset folders...")
+
+print("Training folder exists:", os.path.exists(train_dir))
+print("Testing folder exists :", os.path.exists(test_dir))
+
+if not os.path.exists(train_signal_dir):
+    raise FileNotFoundError("Training Inertial Signals folder is missing.")
+
+if not os.path.exists(test_signal_dir):
+    raise FileNotFoundError("Testing Inertial Signals folder is missing.")
+
+# ================================================================
+# 6. SENSOR SIGNAL NAMES
+# ================================================================
+
+signals = [
+    "body_acc_x",
+    "body_acc_y",
+    "body_acc_z",
+    "body_gyro_x",
+    "body_gyro_y",
+    "body_gyro_z",
+    "total_acc_x",
+    "total_acc_y",
+    "total_acc_z"
+]
+
+# ================================================================
+# 7. LOAD RAW SENSOR SEQUENCES
+# ================================================================
+
+def load_sensor_data(folder, suffix):
+
+    all_signals = []
+
+    for signal in signals:
+
+        file_path = os.path.join(
+            folder,
+            signal + "_" + suffix + ".txt"
+        )
+
+        if not os.path.exists(file_path):
+            raise FileNotFoundError(
+                "Required file not found: " + file_path
+            )
+
+        values = np.loadtxt(file_path)
+
+        all_signals.append(values)
+
+    # Stack data into:
+    # samples x 128 time steps x 9 sensor features
+
+    data = np.stack(all_signals, axis=2)
+
+    return data
+
+# ================================================================
+# 8. LOAD TRAINING DATA
+# ================================================================
+
+print("\nLoading training sensor data...")
+
+X_train = load_sensor_data(
+    train_signal_dir,
+    "train"
+)
+
+print("Training sensor data loaded:", X_train.shape)
+
+# ================================================================
+# 9. LOAD TESTING DATA
+# ================================================================
+
+print("\nLoading testing sensor data...")
+
+X_test = load_sensor_data(
+    test_signal_dir,
+    "test"
+)
+
+print("Testing sensor data loaded:", X_test.shape)
+
+# ================================================================
+# 10. LOAD ACTIVITY LABELS
+# ================================================================
+
+y_train_path = os.path.join(
+    train_dir,
+    "y_train.txt"
+)
+
+y_test_path = os.path.join(
+    test_dir,
+    "y_test.txt"
+)
+
+y_train = np.loadtxt(y_train_path).astype(int)
+y_test = np.loadtxt(y_test_path).astype(int)
+
+print("\nLabels loaded successfully.")
+
+print("y_train shape:", y_train.shape)
+print("y_test shape :", y_test.shape)
+
+# ================================================================
+# 11. DATASET INFORMATION
+# ================================================================
+
+print("\n==============================================")
+print("             DATASET INFORMATION")
+print("==============================================")
+
+print("Training samples :", X_train.shape[0])
+print("Testing samples  :", X_test.shape[0])
+print("Time steps/sample:", X_train.shape[1])
+print("Sensor features  :", X_train.shape[2])
+print("Number of classes:", len(np.unique(y_train)))
+
+# ================================================================
+# 12. ACTIVITY LABELS
+# ================================================================
+
+activity_names = [
+    "WALKING",
+    "WALKING_UPSTAIRS",
+    "WALKING_DOWNSTAIRS",
+    "SITTING",
+    "STANDING",
+    "LAYING"
+]
+
+print("\nActivity Classes:")
+
+for i, name in enumerate(activity_names, start=1):
+    print(f"{i} -> {name}")
+
+# ================================================================
+# 13. NORMALIZE SENSOR DATA
+# ================================================================
+
+print("\nNormalizing sensor data...")
+
+scaler = StandardScaler()
+
+# Convert 3D data into 2D for standardization
+
+train_shape = X_train.shape
+test_shape = X_test.shape
+
+X_train_2d = X_train.reshape(
+    -1,
+    train_shape[2]
+)
+
+X_test_2d = X_test.reshape(
+    -1,
+    test_shape[2]
+)
+
+# Fit scaler only on training data
+
+X_train_2d = scaler.fit_transform(X_train_2d)
+
+X_test_2d = scaler.transform(X_test_2d)
+
+# Convert data back to 3D
+
+X_train = X_train_2d.reshape(train_shape)
+X_test = X_test_2d.reshape(test_shape)
+
+print("Normalization completed.")
+
+# ================================================================
+# 14. CONVERT LABELS TO 0-5
+# ================================================================
+
+y_train = y_train - 1
+y_test = y_test - 1
+
+y_train_cat = to_categorical(
+    y_train,
+    num_classes=6
+)
+
+y_test_cat = to_categorical(
+    y_test,
+    num_classes=6
+)
+
+# ================================================================
+# 15. BUILD RNN MODEL
+# ================================================================
+
+print("\n==============================================")
+print("                  RNN MODEL")
+print("==============================================")
+
+model = Sequential([
+
+    Input(
+        shape=(
+            X_train.shape[1],
+            X_train.shape[2]
+        )
+    ),
+
+    SimpleRNN(
+        64,
+        activation="tanh",
+        return_sequences=True
+    ),
+
+    Dropout(0.2),
+
+    SimpleRNN(
+        32,
+        activation="tanh"
+    ),
+
+    Dropout(0.2),
+
+    Dense(
+        32,
+        activation="relu"
+    ),
+
+    Dense(
+        6,
+        activation="softmax"
+    )
+])
+
+model.compile(
+    optimizer="adam",
+    loss="categorical_crossentropy",
+    metrics=["accuracy"]
+)
+
+model.summary()
+
+# ================================================================
+# 16. TRAIN RNN
+# ================================================================
+
+print("\n==============================================")
+print("                 TRAINING RNN")
+print("==============================================")
+
+history = model.fit(
+    X_train,
+    y_train_cat,
+    epochs=10,
+    batch_size=64,
+    validation_split=0.20,
+    verbose=1
+)
+
+# ================================================================
+# 17. EVALUATE MODEL
+# ================================================================
+
+print("\n==============================================")
+print("                MODEL EVALUATION")
+print("==============================================")
+
+test_loss, test_accuracy = model.evaluate(
+    X_test,
+    y_test_cat,
+    verbose=0
+)
+
+print("\nTest Loss     :", round(test_loss, 4))
+print("Test Accuracy :", round(test_accuracy * 100, 2), "%")
+
+# ================================================================
+# 18. ACCURACY GRAPH
+# ================================================================
+
+plt.figure(figsize=(10, 5))
+
+plt.plot(
+    history.history["accuracy"],
+    marker="o",
+    label="Training Accuracy"
+)
+
+plt.plot(
+    history.history["val_accuracy"],
+    marker="o",
+    label="Validation Accuracy"
+)
+
+plt.title("RNN Training and Validation Accuracy")
+plt.xlabel("Epoch")
+plt.ylabel("Accuracy")
+plt.legend()
+plt.grid(True)
+plt.show()
+
+# ================================================================
+# 19. LOSS GRAPH
+# ================================================================
+
+plt.figure(figsize=(10, 5))
+
+plt.plot(
+    history.history["loss"],
+    marker="o",
+    label="Training Loss"
+)
+
+plt.plot(
+    history.history["val_loss"],
+    marker="o",
+    label="Validation Loss"
+)
+
+plt.title("RNN Training and Validation Loss")
+plt.xlabel("Epoch")
+plt.ylabel("Loss")
+plt.legend()
+plt.grid(True)
+plt.show()
+
+# ================================================================
+# 20. GENERATE PREDICTIONS
+# ================================================================
+
+print("\nGenerating predictions...")
+
+predictions = model.predict(
+    X_test,
+    verbose=0
+)
+
+y_pred = np.argmax(
+    predictions,
+    axis=1
+)
+
+# ================================================================
+# 21. CONFUSION MATRIX
+# ================================================================
+
+cm = confusion_matrix(
+    y_test,
+    y_pred
+)
+
+plt.figure(figsize=(10, 8))
+
+sns.heatmap(
+    cm,
+    annot=True,
+    fmt="d",
+    cmap="Blues",
+    xticklabels=activity_names,
+    yticklabels=activity_names
+)
+
+plt.title("RNN Confusion Matrix")
+plt.xlabel("Predicted Activity")
+plt.ylabel("Actual Activity")
+
+plt.xticks(rotation=45)
+plt.yticks(rotation=0)
+
+plt.tight_layout()
+plt.show()
+
+# ================================================================
+# 22. CLASSIFICATION REPORT
+# ================================================================
+
+print("\n==============================================")
+print("             CLASSIFICATION REPORT")
+print("==============================================")
+
+print(
+    classification_report(
+        y_test,
+        y_pred,
+        target_names=activity_names,
+        digits=4
+    )
+)
+
+# ================================================================
+# 23. ACTIVITY-WISE ACCURACY
+# ================================================================
+
+print("\n==============================================")
+print("             ACTIVITY-WISE ACCURACY")
+print("==============================================")
+
+for i, activity in enumerate(activity_names):
+
+    total = np.sum(y_test == i)
+
+    correct = np.sum(
+        (y_test == i) &
+        (y_pred == i)
+    )
+
+    accuracy = correct / total * 100
+
+    print(f"{activity:25s}: {accuracy:.2f}%")
+
+# ================================================================
+# 24. SAMPLE PREDICTIONS
+# ================================================================
+
+print("\n==============================================")
+print("                SAMPLE PREDICTIONS")
+print("==============================================")
+
+for i in range(10):
+
+    actual = activity_names[y_test[i]]
+
+    predicted = activity_names[y_pred[i]]
+
+    print(
+        f"Sample {i+1:02d} | "
+        f"Actual: {actual:22s} | "
+        f"Predicted: {predicted}"
+    )
+
+# ================================================================
+# 25. FINAL EXPERIMENT RESULT
+# ================================================================
+
+print("\n==============================================")
+print("           EXPERIMENT NO. 7 RESULT")
+print("==============================================")
+
+print(
+    f"RNN Test Accuracy : {test_accuracy * 100:.2f}%"
+)
+
+print(
+    f"RNN Test Loss     : {test_loss:.4f}"
+)
+
+print("Number of Classes :", 6)
+
+print(
+    f"Time Steps        : {X_train.shape[1]}"
+)
+
+print(
+    f"Sensor Features   : {X_train.shape[2]}"
+)
+
+print("\nExperiment 7 completed successfully.")
