@@ -1,0 +1,156 @@
+
+import numpy as np
+
+# Perceptron Class
+class Perceptron:
+
+    def __init__(self, learning_rate=0.1, epochs=10):
+        self.learning_rate = learning_rate
+        self.epochs = epochs
+        self.weights = None
+        self.bias = None
+
+    # Step activation function
+    def activation_function(self, net):
+        if net >= 0:
+            return 1
+        else:
+            return 0
+
+    # Training function
+    def fit(self, X, y):
+
+        # Initialize weights and bias
+        self.weights = np.zeros(X.shape[1])
+        self.bias = 0
+
+        for epoch in range(self.epochs):
+            for i in range(len(X)):
+
+                # Calculate weighted sum
+                net = np.dot(X[i], self.weights) + self.bias
+
+                # Calculate output
+                output = self.activation_function(net)
+
+                # Calculate error
+                error = y[i] - output
+
+                # Update weights
+                self.weights = (
+                    self.weights
+                    + self.learning_rate * error * X[i]
+                )
+
+                # Update bias
+                self.bias = (
+                    self.bias
+                    + self.learning_rate * error
+                )
+
+    # Prediction function
+    def predict(self, X):
+
+        predictions = []
+
+        for x in X:
+            net = np.dot(x, self.weights) + self.bias
+            output = self.activation_function(net)
+            predictions.append(output)
+
+        return np.array(predictions)
+
+
+# Input Dataset
+X = np.array([
+    [0, 0],
+    [0, 1],
+    [1, 0],
+    [1, 1]
+])
+
+
+# AND Gate
+y_and = np.array([0, 0, 0, 1])
+
+and_model = Perceptron(
+    learning_rate=0.1,
+    epochs=10
+)
+
+and_model.fit(X, y_and)
+and_result = and_model.predict(X)
+
+
+# OR Gate
+y_or = np.array([0, 1, 1, 1])
+
+or_model = Perceptron(
+    learning_rate=0.1,
+    epochs=10
+)
+
+or_model.fit(X, y_or)
+or_result = or_model.predict(X)
+
+
+# NAND Gate
+y_nand = np.array([1, 1, 1, 0])
+
+nand_model = Perceptron(
+    learning_rate=0.1,
+    epochs=10
+)
+
+nand_model.fit(X, y_nand)
+nand_result = nand_model.predict(X)
+
+
+# NOT Gate
+X_not = np.array([
+    [0],
+    [1]
+])
+
+y_not = np.array([1, 0])
+
+not_model = Perceptron(
+    learning_rate=0.1,
+    epochs=10
+)
+
+not_model.fit(X_not, y_not)
+not_result = not_model.predict(X_not)
+
+
+# Display Results
+print("LOGIC GATE IMPLEMENTATION USING PERCEPTRON")
+print("=" * 50)
+
+
+print("\nAND Gate")
+print("Input\tOutput")
+
+for i in range(len(X)):
+    print(X[i], "\t", and_result[i])
+
+
+print("\nOR Gate")
+print("Input\tOutput")
+
+for i in range(len(X)):
+    print(X[i], "\t", or_result[i])
+
+
+print("\nNAND Gate")
+print("Input\tOutput")
+
+for i in range(len(X)):
+    print(X[i], "\t", nand_result[i])
+
+
+print("\nNOT Gate")
+print("Input\tOutput")
+
+for i in range(len(X_not)):
+    print(X_not[i], "\t", not_result[i])
