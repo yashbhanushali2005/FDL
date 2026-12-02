@@ -1,0 +1,133 @@
+
+import numpy as np
+import matplotlib.pyplot as plt
+from tensorflow.keras.datasets import mnist
+from tensorflow.keras.utils import to_categorical
+
+
+# Load dataset
+(X_train, y_train), (X_test, y_test) = mnist.load_data()
+
+X_train = X_train[:20000]
+y_train = y_train[:20000]
+
+
+# Preprocess data
+X_train = X_train.reshape(-1, 784).astype("float32") / 255.0
+X_test = X_test.reshape(-1, 784).astype("float32") / 255.0
+
+y_train = to_categorical(y_train, 10)
+y_test = to_categorical(y_test, 10)
+
+
+print("Training data:", X_train.shape)
+print("Testing data :", X_test.shape)
+
+
+# Initialize parameters
+np.random.seed(42)
+
+W = np.random.randn(784, 10) * 0.01
+b = np.zeros((1, 10))
+
+
+def softmax(z):
+    z = z - np.max(z, axis=1, keepdims=True)
+    exp_z = np.exp(z)
+    return exp_z / np.sum(exp_z, axis=1, keepdims=True)
+
+
+learning_rate = 0.01
+epochs = 10
+
+loss_history = []
+accuracy_history = []
+
+
+# SGD training
+for epoch in range(epochs):
+
+    indices = np.random.permutation(len(X_train))
+    X_train = X_train[indices]
+    y_train = y_train[indices]
+
+    total_loss = 0
+
+    for i in range(len(X_train)):
+
+        x = X_train[i:i+1]
+        y = y_train[i:i+1]
+
+        z = np.dot(x, W) + b
+        y_pred = softmax(z)
+
+        loss = -np.sum(y * np.log(y_pred + 1e-8))
+        total_loss += loss
+
+        dz = y_pred - y
+        dW = np.dot(x.T, dz)
+        db = dz
+
+        W -= learning_rate * dW
+        b -= learning_rate * db
+
+    train_output = softmax(np.dot(X_train, W) + b)
+
+    train_predictions = np.argmax(train_output, axis=1)
+    train_actual = np.argmax(y_train, axis=1)
+
+    accuracy = np.mean(train_predictions == train_actual) * 100
+    avg_loss = total_loss / len(X_train)
+
+    loss_history.append(avg_loss)
+    accuracy_history.append(accuracy)
+
+    print(
+        f"Epoch {epoch + 1}/{epochs} | "
+        f"Loss: {avg_loss:.4f} | "
+        f"Accuracy: {accuracy:.2f}%"
+    )
+
+
+# Test model
+test_output = softmax(np.dot(X_test, W) + b)
+
+test_predictions = np.argmax(test_output, axis=1)
+test_actual = np.argmax(y_test, axis=1)
+
+test_accuracy = np.mean(test_predictions == test_actual) * 100
+
+print("\nFinal Test Accuracy:", round(test_accuracy, 2), "%")
+
+
+# Display sample images
+plt.figure(figsize=(8, 4))
+
+for i in range(10):
+    plt.subplot(2, 5, i + 1)
+    plt.imshow(X_test[i].reshape(28, 28), cmap="gray")
+    plt.title(f"Pred: {test_predictions[i]}")
+    plt.axis("off")
+
+plt.tight_layout()
+plt.show()
+
+
+# Plot training loss
+plt.figure(figsize=(6, 4))
+plt.plot(loss_history, marker="o")
+plt.xlabel("Epoch")
+plt.ylabel("Loss")
+plt.title("SGD Training Loss")
+plt.grid()
+plt.show()
+
+
+# Plot training accuracy
+plt.figure(figsize=(6, 4))
+plt.plot(accuracy_history, marker="o")
+plt.xlabel("Epoch")
+plt.ylabel("Accuracy (%)")
+plt.title("SGD Training Accuracy")
+plt.grid()
+plt.show()
