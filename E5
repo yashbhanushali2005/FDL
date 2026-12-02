@@ -1,0 +1,300 @@
+
+# EXPERIMENT NO. 5
+# CNN for Cat and Dog Image Classification
+
+# Install required libraries (run if not already installed)
+%pip install -q tensorflow numpy matplotlib pillow
+
+
+# --------------------------------------------------
+# 1. IMPORTING REQUIRED LIBRARIES
+# --------------------------------------------------
+
+import os
+import zipfile
+import numpy as np
+import matplotlib.pyplot as plt
+
+from tensorflow.keras.models import Sequential
+from tensorflow.keras.layers import Conv2D, MaxPooling2D, Flatten, Dense
+from tensorflow.keras.preprocessing.image import ImageDataGenerator
+from tensorflow.keras.preprocessing import image
+
+
+# --------------------------------------------------
+# 2. EXTRACTING THE DATASET
+# --------------------------------------------------
+
+zip_path = "dataset.zip"
+extract_path = "dataset"
+
+if os.path.exists(zip_path) and not os.path.exists(extract_path):
+    with zipfile.ZipFile(zip_path, 'r') as zip_ref:
+        zip_ref.extractall(extract_path)
+
+    print("Dataset extracted successfully!")
+
+elif os.path.exists(extract_path):
+    print("Dataset already extracted!")
+
+else:
+    raise FileNotFoundError("Please keep dataset.zip in the notebook folder.")
+
+
+# --------------------------------------------------
+# 3. SETTING DATASET PATHS
+# --------------------------------------------------
+
+training_path = os.path.join(extract_path, "training_set")
+testing_path = os.path.join(extract_path, "test_set")
+prediction_path = os.path.join(extract_path, "single_prediction")
+
+if not os.path.exists(training_path):
+    raise FileNotFoundError("Training folder not found. Check dataset structure.")
+
+if not os.path.exists(testing_path):
+    raise FileNotFoundError("Testing folder not found. Check dataset structure.")
+
+
+# --------------------------------------------------
+# 4. INITIALISING THE CNN
+# --------------------------------------------------
+
+CNN_Classifier = Sequential()
+
+
+# Step 1 - Convolution
+
+CNN_Classifier.add(
+    Conv2D(
+        32,
+        (3, 3),
+        input_shape=(64, 64, 3),
+        activation='relu'
+    )
+)
+
+
+# Step 2 - Pooling
+
+CNN_Classifier.add(
+    MaxPooling2D(pool_size=(2, 2))
+)
+
+
+# Second Convolution Layer
+
+CNN_Classifier.add(
+    Conv2D(16, (3, 3), activation='relu')
+)
+
+
+# Second Pooling Layer
+
+CNN_Classifier.add(
+    MaxPooling2D(pool_size=(2, 2))
+)
+
+
+# Step 3 - Flattening
+
+CNN_Classifier.add(Flatten())
+
+
+# Step 4 - Fully Connected Layer
+
+CNN_Classifier.add(
+    Dense(units=128, activation='relu')
+)
+
+
+# Output Layer
+
+CNN_Classifier.add(
+    Dense(units=1, activation='sigmoid')
+)
+
+
+# --------------------------------------------------
+# 5. COMPILING THE CNN
+# --------------------------------------------------
+
+CNN_Classifier.compile(
+    optimizer='adam',
+    loss='binary_crossentropy',
+    metrics=['accuracy']
+)
+
+CNN_Classifier.summary()
+
+
+# --------------------------------------------------
+# 6. IMAGE DATA GENERATOR
+# --------------------------------------------------
+
+train_datagen = ImageDataGenerator(
+    rescale=1./255,
+    shear_range=0.2,
+    zoom_range=0.2,
+    horizontal_flip=True
+)
+
+test_datagen = ImageDataGenerator(
+    rescale=1./255
+)
+
+
+# --------------------------------------------------
+# 7. LOADING THE TRAINING DATASET
+# --------------------------------------------------
+
+training_set = train_datagen.flow_from_directory(
+    training_path,
+    target_size=(64, 64),
+    batch_size=32,
+    class_mode='binary'
+)
+
+
+# --------------------------------------------------
+# 8. LOADING THE TESTING DATASET
+# --------------------------------------------------
+
+test_set = test_datagen.flow_from_directory(
+    testing_path,
+    target_size=(64, 64),
+    batch_size=32,
+    class_mode='binary',
+    shuffle=False
+)
+
+
+# Display class indices
+
+print("Class Indices:", training_set.class_indices)
+
+
+# --------------------------------------------------
+# 9. TRAINING THE CNN
+# --------------------------------------------------
+
+history = CNN_Classifier.fit(
+    training_set,
+    steps_per_epoch=len(training_set),
+    epochs=10,
+    validation_data=test_set,
+    validation_steps=len(test_set)
+)
+
+
+# --------------------------------------------------
+# 10. EVALUATING THE CNN
+# --------------------------------------------------
+
+test_loss, test_accuracy = CNN_Classifier.evaluate(test_set)
+
+print("\nTest Loss:", test_loss)
+print("Test Accuracy:", test_accuracy * 100, "%")
+
+
+# --------------------------------------------------
+# 11. PLOTTING TRAINING AND VALIDATION ACCURACY
+# --------------------------------------------------
+
+plt.figure(figsize=(8, 5))
+
+plt.plot(history.history['accuracy'], label='Training Accuracy')
+plt.plot(history.history['val_accuracy'], label='Validation Accuracy')
+
+plt.title("CNN Accuracy")
+plt.xlabel("Epochs")
+plt.ylabel("Accuracy")
+plt.legend()
+plt.grid()
+
+plt.show()
+
+
+# --------------------------------------------------
+# 12. PLOTTING TRAINING AND VALIDATION LOSS
+# --------------------------------------------------
+
+plt.figure(figsize=(8, 5))
+
+plt.plot(history.history['loss'], label='Training Loss')
+plt.plot(history.history['val_loss'], label='Validation Loss')
+
+plt.title("CNN Loss")
+plt.xlabel("Epochs")
+plt.ylabel("Loss")
+plt.legend()
+plt.grid()
+
+plt.show()
+
+
+# --------------------------------------------------
+# 13. PREDICTION USING TRAINED MODEL
+# --------------------------------------------------
+
+def predict_image(img_path):
+
+    test_image = image.load_img(
+        img_path,
+        target_size=(64, 64)
+    )
+
+    test_image = image.img_to_array(test_image)
+
+    test_image = test_image / 255.0
+
+    test_image = np.expand_dims(test_image, axis=0)
+
+    result = CNN_Classifier.predict(test_image)
+
+    if result[0][0] >= 0.5:
+        prediction = 'Dog'
+    else:
+        prediction = 'Cat'
+
+    print("Prediction:", prediction)
+
+    plt.imshow(image.load_img(img_path))
+    plt.title("Predicted: " + prediction)
+    plt.axis('off')
+    plt.show()
+
+
+# --------------------------------------------------
+# 14. PREDICTING FIRST IMAGE
+# --------------------------------------------------
+
+image1_path = os.path.join(
+    prediction_path,
+    "cat_or_dog_1.jpg"
+)
+
+if os.path.exists(image1_path):
+    predict_image(image1_path)
+else:
+    print("First prediction image not found.")
+
+
+# --------------------------------------------------
+# 15. PREDICTING SECOND IMAGE
+# --------------------------------------------------
+
+image2_path = os.path.join(
+    prediction_path,
+    "cat_or_dog_2.jpg"
+)
+
+if os.path.exists(image2_path):
+    predict_image(image2_path)
+else:
+    print("Second prediction image not found.")
+
+
+# --------------------------------------------------
+# END OF EXPERIMENT
+# --------------------------------------------------
