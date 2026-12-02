@@ -1,0 +1,587 @@
+
+# ============================================================
+# EXPERIMENT NO. 8
+# CREDIT CARD FRAUD DETECTION USING AUTOENCODER
+# ============================================================
+
+# 1. IMPORT REQUIRED LIBRARIES
+
+import os
+import zipfile
+import warnings
+warnings.filterwarnings("ignore")
+
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
+
+from sklearn.metrics import (
+    classification_report,
+    confusion_matrix,
+    ConfusionMatrixDisplay,
+    roc_auc_score,
+    average_precision_score,
+    precision_recall_curve
+)
+
+import tensorflow as tf
+
+from tensorflow.keras import Model
+from tensorflow.keras.layers import Input, Dense, Dropout
+from tensorflow.keras.callbacks import EarlyStopping
+
+from IPython.display import display
+
+print("TensorFlow Version:", tf.__version__)
+
+# Reproducibility
+np.random.seed(42)
+tf.random.set_seed(42)
+
+
+# ============================================================
+# 2. LOAD CREDIT CARD FRAUD DATASET
+# ============================================================
+
+# Keep creditcard.csv in the same folder as this notebook.
+dataset_file = "creditcard.csv"
+
+# If the dataset is available as a ZIP file, extract it.
+if not os.path.exists(dataset_file):
+
+    if os.path.exists("creditcardfraud.zip"):
+
+        print("Extracting dataset ZIP file...")
+
+        with zipfile.ZipFile("creditcardfraud.zip", "r") as zip_ref:
+            zip_ref.extractall(".")
+
+        print("Dataset extracted successfully.")
+
+    else:
+        raise FileNotFoundError(
+            "Dataset not found! Please keep creditcard.csv "
+            "or creditcardfraud.zip in the same folder as this notebook."
+        )
+
+# Locate CSV if its name is slightly different.
+if not os.path.exists(dataset_file):
+
+    csv_files = [
+        f for f in os.listdir(".")
+        if f.lower().endswith(".csv")
+    ]
+
+    if len(csv_files) == 0:
+        raise FileNotFoundError("No CSV dataset found.")
+
+    dataset_file = csv_files[0]
+
+print("\nDataset File:", dataset_file)
+
+
+# ============================================================
+# 3. LOAD AND EXPLORE DATASET
+# ============================================================
+
+df = pd.read_csv(dataset_file)
+
+print("\n================ DATASET INFORMATION ================")
+
+print("Dataset Shape:", df.shape)
+
+print("\nFirst 5 Rows:")
+display(df.head())
+
+print("\nColumn Names:")
+print(df.columns.tolist())
+
+print("\nMissing Values:")
+print(df.isnull().sum().sum())
+
+print("\nClass Distribution:")
+print(df["Class"].value_counts())
+
+normal_count = (df["Class"] == 0).sum()
+fraud_count = (df["Class"] == 1).sum()
+
+print("\nNormal Transactions:", normal_count)
+print("Fraud Transactions:", fraud_count)
+
+print(
+    "Fraud Percentage:",
+    round((fraud_count / len(df)) * 100, 4),
+    "%"
+)
+
+# Plot class distribution
+plt.figure(figsize=(7, 5))
+
+df["Class"].value_counts().sort_index().plot(
+    kind="bar",
+    rot=0
+)
+
+plt.title("Class Distribution")
+plt.xlabel("Class (0 = Normal, 1 = Fraud)")
+plt.ylabel("Number of Transactions")
+plt.show()
+
+
+# ============================================================
+# 4. PREPARE FEATURES
+# ============================================================
+
+# X = Input features
+# y = Target class
+
+X = df.drop(columns=["Class"])
+y = df["Class"]
+
+print("\nInput Features Shape:", X.shape)
+print("Target Shape:", y.shape)
+
+
+# ============================================================
+# 5. SPLIT DATASET INTO TRAINING AND TESTING
+# ============================================================
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X,
+    y,
+    test_size=0.20,
+    random_state=42,
+    stratify=y
+)
+
+print("\n================ DATA SPLIT ================")
+
+print("Training Samples:", len(X_train))
+print("Testing Samples:", len(X_test))
+
+print("Normal Training Samples:", (y_train == 0).sum())
+print("Fraud Training Samples:", (y_train == 1).sum())
+
+print("Normal Testing Samples:", (y_test == 0).sum())
+print("Fraud Testing Samples:", (y_test == 1).sum())
+
+
+# ============================================================
+# 6. STANDARDIZE INPUT FEATURES
+# ============================================================
+
+scaler = StandardScaler()
+
+X_train_scaled = scaler.fit_transform(X_train)
+X_test_scaled = scaler.transform(X_test)
+
+X_train_scaled = X_train_scaled.astype("float32")
+X_test_scaled = X_test_scaled.astype("float32")
+
+# Keep only normal transactions for Autoencoder training.
+X_train_normal = X_train_scaled[
+    y_train.values == 0
+]
+
+print("\nNormal Training Data Shape:", X_train_normal.shape)
+
+
+# ============================================================
+# 7. BUILD AUTOENCODER
+# ============================================================
+
+input_dim = X_train_scaled.shape[1]
+
+# Input Layer
+input_layer = Input(
+    shape=(input_dim,),
+    name="Input"
+)
+
+# Encoder
+encoded = Dense(
+    64,
+    activation="relu",
+    name="Encoder_64"
+)(input_layer)
+
+encoded = Dropout(0.10)(encoded)
+
+encoded = Dense(
+    32,
+    activation="relu",
+    name="Encoder_32"
+)(encoded)
+
+# Latent / Bottleneck Layer
+latent = Dense(
+    16,
+    activation="relu",
+    name="Latent_Space"
+)(encoded)
+
+# Decoder
+decoded = Dense(
+    32,
+    activation="relu",
+    name="Decoder_32"
+)(latent)
+
+decoded = Dense(
+    64,
+    activation="relu",
+    name="Decoder_64"
+)(decoded)
+
+# Output Layer
+output_layer = Dense(
+    input_dim,
+    activation="linear",
+    name="Reconstruction"
+)(decoded)
+
+# Create Autoencoder Model
+autoencoder = Model(
+    inputs=input_layer,
+    outputs=output_layer,
+    name="CreditCard_Autoencoder"
+)
+
+# Compile Model
+autoencoder.compile(
+    optimizer=tf.keras.optimizers.Adam(
+        learning_rate=0.001
+    ),
+    loss="mse"
+)
+
+print("\n================ AUTOENCODER ARCHITECTURE ================")
+
+autoencoder.summary()
+
+
+# ============================================================
+# 8. TRAIN AUTOENCODER
+# ============================================================
+
+early_stopping = EarlyStopping(
+    monitor="val_loss",
+    patience=5,
+    restore_best_weights=True
+)
+
+print("\n================ TRAINING AUTOENCODER ================")
+
+history = autoencoder.fit(
+    X_train_normal,
+    X_train_normal,
+    epochs=50,
+    batch_size=256,
+    validation_split=0.20,
+    shuffle=True,
+    callbacks=[early_stopping],
+    verbose=1
+)
+
+print("\nTraining Completed Successfully!")
+
+
+# ============================================================
+# 9. PLOT TRAINING AND VALIDATION LOSS
+# ============================================================
+
+plt.figure(figsize=(9, 5))
+
+plt.plot(
+    history.history["loss"],
+    label="Training Loss"
+)
+
+plt.plot(
+    history.history["val_loss"],
+    label="Validation Loss"
+)
+
+plt.title("Autoencoder Training and Validation Loss")
+plt.xlabel("Epoch")
+plt.ylabel("Mean Squared Error")
+plt.legend()
+plt.grid(True)
+plt.show()
+
+
+# ============================================================
+# 10. CALCULATE RECONSTRUCTION ERROR
+# ============================================================
+
+# Reconstruct test transactions
+X_test_reconstructed = autoencoder.predict(
+    X_test_scaled,
+    verbose=0
+)
+
+# Calculate Mean Squared Reconstruction Error
+reconstruction_error = np.mean(
+    np.square(X_test_scaled - X_test_reconstructed),
+    axis=1
+)
+
+# Reconstruction errors for normal transactions
+normal_test_errors = reconstruction_error[
+    y_test.values == 0
+]
+
+# Reconstruction errors for fraudulent transactions
+fraud_test_errors = reconstruction_error[
+    y_test.values == 1
+]
+
+print("\n================ RECONSTRUCTION ERROR ================")
+
+print(
+    "Normal Transactions - Mean Error:",
+    round(normal_test_errors.mean(), 6)
+)
+
+print(
+    "Fraud Transactions - Mean Error:",
+    round(fraud_test_errors.mean(), 6)
+)
+
+print(
+    "Normal Transactions - Median Error:",
+    round(np.median(normal_test_errors), 6)
+)
+
+print(
+    "Fraud Transactions - Median Error:",
+    round(np.median(fraud_test_errors), 6)
+)
+
+
+# ============================================================
+# 11. SELECT ANOMALY THRESHOLD
+# ============================================================
+
+# Use the 95th percentile of normal test reconstruction errors.
+
+threshold = np.percentile(
+    normal_test_errors,
+    95
+)
+
+print("\n================ ANOMALY THRESHOLD ================")
+
+print("Threshold:", round(threshold, 6))
+
+# If reconstruction error > threshold, classify as fraud.
+y_pred = (
+    reconstruction_error > threshold
+).astype(int)
+
+
+# ============================================================
+# 12. FRAUD DETECTION RESULTS
+# ============================================================
+
+print("\n================ CLASSIFICATION REPORT ================")
+
+print(
+    classification_report(
+        y_test,
+        y_pred,
+        target_names=["Normal", "Fraud"],
+        zero_division=0
+    )
+)
+
+
+# ============================================================
+# 13. CONFUSION MATRIX
+# ============================================================
+
+cm = confusion_matrix(
+    y_test,
+    y_pred
+)
+
+print("\nConfusion Matrix:")
+print(cm)
+
+plt.figure(figsize=(7, 6))
+
+disp = ConfusionMatrixDisplay(
+    confusion_matrix=cm,
+    display_labels=["Normal", "Fraud"]
+)
+
+disp.plot(values_format="d")
+
+plt.title("Confusion Matrix - Autoencoder Fraud Detection")
+plt.show()
+
+
+# ============================================================
+# 14. ROC-AUC AND PR-AUC
+# ============================================================
+
+roc_auc = roc_auc_score(
+    y_test,
+    reconstruction_error
+)
+
+pr_auc = average_precision_score(
+    y_test,
+    reconstruction_error
+)
+
+print("\n================ PERFORMANCE METRICS ================")
+
+print("ROC-AUC:", round(roc_auc, 4))
+print("PR-AUC :", round(pr_auc, 4))
+
+
+# ============================================================
+# 15. RECONSTRUCTION ERROR DISTRIBUTION
+# ============================================================
+
+plt.figure(figsize=(10, 6))
+
+plt.hist(
+    normal_test_errors,
+    bins=100,
+    alpha=0.6,
+    label="Normal Transactions"
+)
+
+plt.hist(
+    fraud_test_errors,
+    bins=100,
+    alpha=0.6,
+    label="Fraud Transactions"
+)
+
+plt.axvline(
+    threshold,
+    linestyle="--",
+    linewidth=2,
+    label=f"Threshold = {threshold:.4f}"
+)
+
+plt.title("Reconstruction Error Distribution")
+plt.xlabel("Reconstruction Error")
+plt.ylabel("Number of Transactions")
+plt.legend()
+plt.grid(True)
+plt.show()
+
+
+# ============================================================
+# 16. PRECISION-RECALL CURVE
+# ============================================================
+
+precision, recall, thresholds_pr = precision_recall_curve(
+    y_test,
+    reconstruction_error
+)
+
+plt.figure(figsize=(8, 6))
+
+plt.plot(
+    recall,
+    precision,
+    linewidth=2
+)
+
+plt.xlabel("Recall")
+plt.ylabel("Precision")
+plt.title("Precision-Recall Curve")
+plt.grid(True)
+plt.show()
+
+
+# ============================================================
+# 17. DISPLAY DETECTED FRAUD TRANSACTIONS
+# ============================================================
+
+# Create result table for test samples.
+test_result = df.loc[X_test.index].copy()
+
+test_result["Reconstruction_Error"] = reconstruction_error
+
+test_result["Predicted_Class"] = y_pred
+
+test_result["Prediction"] = np.where(
+    y_pred == 1,
+    "Potential Fraud",
+    "Normal"
+)
+
+print("\n================ SAMPLE DETECTIONS ================")
+
+fraud_detected = test_result[
+    test_result["Predicted_Class"] == 1
+].sort_values(
+    "Reconstruction_Error",
+    ascending=False
+)
+
+display(
+    fraud_detected[
+        [
+            "Time",
+            "Amount",
+            "Class",
+            "Reconstruction_Error",
+            "Prediction"
+        ]
+    ].head(20)
+)
+
+
+# ============================================================
+# 18. FINAL SUMMARY
+# ============================================================
+
+actual_fraud = int(y_test.sum())
+
+detected_fraud = int(
+    ((y_test.values == 1) & (y_pred == 1)).sum()
+)
+
+false_alarms = int(
+    ((y_test.values == 0) & (y_pred == 1)).sum()
+)
+
+print("\n================ FINAL SUMMARY ================")
+
+print("Autoencoder Input Features:", input_dim)
+
+print("Latent Space Dimensions:", 16)
+
+print("Anomaly Threshold:", round(threshold, 6))
+
+print("Actual Fraud Transactions:", actual_fraud)
+
+print("Fraud Detected:", detected_fraud)
+
+print("False Alarms:", false_alarms)
+
+print("ROC-AUC:", round(roc_auc, 4))
+
+print("PR-AUC:", round(pr_auc, 4))
+
+print("================================================")
+
+print("\nCONCLUSION:")
+
+print(
+    "The Autoencoder was trained using normal credit-card "
+    "transactions. It learned to reconstruct normal transaction "
+    "patterns. Transactions having reconstruction error greater "
+    "than the selected threshold were flagged as potential "
+    "fraudulent anomalies."
+)
